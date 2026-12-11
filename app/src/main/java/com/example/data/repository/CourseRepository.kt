@@ -78,7 +78,6 @@ class CourseRepository(
     }
 
     suspend fun updateEntireCatalog(newCourses: List<CourseEntity>) = withContext(Dispatchers.IO) {
-        courseDao.deleteAllCourses()
-        courseDao.insertAll(newCourses)
+        courseDao.replaceAllCourses(newCourses)
     }
 }

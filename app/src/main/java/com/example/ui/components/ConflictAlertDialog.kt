@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,15 +37,11 @@ import com.example.domain.ScheduleHelper
 import com.example.ui.theme.ConflictRed
 import com.example.ui.theme.ConflictRedBg
 import com.example.ui.theme.ConflictRedBorder
-import com.example.ui.theme.StitchOutline
 import com.example.ui.theme.StitchPrimary
 import com.example.ui.theme.StitchPrimaryContainer
-import com.example.ui.theme.StitchSecondaryContainer
 import com.example.ui.theme.StitchSurfaceContainer
 import com.example.ui.theme.StitchSurfaceHigh
 import com.example.ui.theme.StitchSurfaceLow
-import com.example.ui.theme.StitchTertiary
-import com.example.ui.theme.StitchTextMuted
 import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.theme.StitchTextSecondary
 import com.example.ui.viewmodel.ConflictAlert
@@ -124,7 +120,7 @@ fun ConflictAlertDialog(
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.5.sp),
                             color = StitchPrimary
                         )
-                        val candParsed = ScheduleHelper.parse(candidate.timeSlot)
+                        val candParsed = remember(candidate.timeSlot) { ScheduleHelper.parse(candidate.timeSlot) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = candidate.courseCode,
@@ -156,7 +152,7 @@ fun ConflictAlertDialog(
                         is ConflictResult.SameCourse -> conflict.existing
                         is ConflictResult.TimeOverlap -> conflict.existing
                     }
-                    val existParsed = ScheduleHelper.parse(existing.timeSlot)
+                    val existParsed = remember(existing.timeSlot) { ScheduleHelper.parse(existing.timeSlot) }
 
                     // Clashes With Info
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

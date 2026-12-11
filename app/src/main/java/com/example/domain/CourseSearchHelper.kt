@@ -74,13 +74,13 @@ object CourseSearchHelper {
             }
         } else {
             val sanitizedQuery = trimmed.replace(TRAILING_SEC_REGEX, "")
-            val queryWithoutSpaces = sanitizedQuery.replace(" ", "")
+            val queryWithoutSpaces = stripSpaces(sanitizedQuery)
 
             val filtered = courses.filter { course ->
                 if (hasDeptFilter && !course.courseCode.startsWith(dept, ignoreCase = true)) {
                     false
                 } else {
-                    val codeWithoutSpaces = course.courseCode.replace(" ", "")
+                    val codeWithoutSpaces = stripSpaces(course.courseCode)
                     codeWithoutSpaces.contains(queryWithoutSpaces, ignoreCase = true) ||
                             course.courseCode.contains(sanitizedQuery, ignoreCase = true) ||
                             course.title.contains(trimmed, ignoreCase = true) ||
@@ -90,7 +90,7 @@ object CourseSearchHelper {
 
             filtered.sortedWith(
                 compareBy<CourseEntity> {
-                    val codeNoSpace = it.courseCode.replace(" ", "")
+                    val codeNoSpace = stripSpaces(it.courseCode)
                     when {
                         codeNoSpace.equals(queryWithoutSpaces, ignoreCase = true) -> 0
                         codeNoSpace.startsWith(queryWithoutSpaces, ignoreCase = true) -> 1
@@ -100,5 +100,9 @@ object CourseSearchHelper {
                     .thenBy { it.section }
             )
         }
+    }
+
+    private fun stripSpaces(value: String): String {
+        return if (value.indexOf(' ') < 0) value else value.replace(" ", "")
     }
 }

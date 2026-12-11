@@ -83,10 +83,11 @@ object GitHubUpdateManager {
             return@withContext UpdateCheckState.Error("Invalid repository format. Please use 'owner/repo' (e.g. $DEFAULT_REPO)")
         }
 
+        var connection: HttpURLConnection? = null
+        var fallbackConn: HttpURLConnection? = null
         try {
             val url = URL("https://api.github.com/repos/$targetRepo/releases/latest")
-            val connection = url.openConnection() as HttpURLConnection
-            connection.apply {
+            connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/vnd.github.v3+json")
                 setRequestProperty("User-Agent", "CoursePlanner-Android-App")
@@ -100,8 +101,7 @@ object GitHubUpdateManager {
             if (responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
                 // Fallback: Check /releases to see if there are any releases (e.g. pre-releases or untagged as latest)
                 val fallbackUrl = URL("https://api.github.com/repos/$targetRepo/releases")
-                val fallbackConn = fallbackUrl.openConnection() as HttpURLConnection
-                fallbackConn.apply {
+                fallbackConn = (fallbackUrl.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/vnd.github.v3+json")
                     setRequestProperty("User-Agent", "CoursePlanner-Android-App")
@@ -196,6 +196,9 @@ object GitHubUpdateManager {
             }
         } catch (e: Exception) {
             UpdateCheckState.Error(e.localizedMessage ?: "Failed to check for updates from GitHub")
+        } finally {
+            fallbackConn?.disconnect()
+            connection?.disconnect()
         }
     }
 
@@ -300,15 +303,25 @@ object GitHubUpdateManager {
 
             finalConn.inputStream.use { input ->
                 FileOutputStream(destinationFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
+                    val buffer = ByteArray(32 * 1024)
                     var bytesRead: Int
+                    var lastEmittedPercent = -1
+                    var lastEmitTimeMs = 0L
                     while (input.read(buffer).also { bytesRead = it } != -1) {
                         output.write(buffer, 0, bytesRead)
                         totalRead += bytesRead
-                        val progress = if (totalLength > 0) totalRead.toFloat() / totalLength else 0f
-                        onProgress(progress.coerceIn(0f, 1f), totalRead, totalLength)
+                        val progress = if (totalLength > 0) (totalRead.toFloat() / totalLength).coerceIn(0f, 1f) else 0f
+                        val percent = (progress * 100f).toInt()
+                        val now = System.currentTimeMillis()
+                        if (percent != lastEmittedPercent || now - lastEmitTimeMs >= 100L) {
+                            lastEmittedPercent = percent
+                            lastEmitTimeMs = now
+                            onProgress(progress, totalRead, totalLength)
+                        }
                     }
                     output.flush()
+                    val finalProgress = if (totalLength > 0) (totalRead.toFloat() / totalLength).coerceIn(0f, 1f) else 1f
+                    onProgress(finalProgress, totalRead, totalLength)
                 }
             }
 

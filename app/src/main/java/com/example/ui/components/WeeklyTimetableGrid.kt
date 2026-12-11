@@ -1,43 +1,33 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,11 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,19 +47,23 @@ import com.example.domain.Day
 import com.example.domain.ScheduleHelper
 import com.example.ui.theme.StitchBackground
 import com.example.ui.theme.StitchOutline
-import com.example.ui.theme.StitchPrimary
 import com.example.ui.theme.StitchPrimaryContainer
-import com.example.ui.theme.StitchSecondaryContainer
+import com.example.ui.theme.StitchSecondary
 import com.example.ui.theme.StitchSurfaceContainer
-import com.example.ui.theme.StitchSurfaceHigh
 import com.example.ui.theme.StitchSurfaceLow
-import com.example.ui.theme.StitchTertiary
 import com.example.ui.theme.StitchTextMuted
 import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.theme.StitchTextSecondary
 import com.example.ui.theme.TimetableBlockColors
 
-data class TimeGap(val startMin: Int, val endMin: Int)
+private val DISPLAY_DAYS = listOf(
+    Day.SUNDAY,
+    Day.MONDAY,
+    Day.TUESDAY,
+    Day.WEDNESDAY,
+    Day.THURSDAY,
+    Day.SATURDAY
+)
 
 @Composable
 fun WeeklyTimetableGrid(
@@ -82,14 +73,7 @@ fun WeeklyTimetableGrid(
 ) {
     var selectedCourseForInfo by remember { mutableStateOf<CourseEntity?>(null) }
 
-    val displayDays = listOf(
-        Day.SUNDAY,
-        Day.MONDAY,
-        Day.TUESDAY,
-        Day.WEDNESDAY,
-        Day.THURSDAY,
-        Day.SATURDAY
-    )
+    val displayDays = DISPLAY_DAYS
 
     val courseAndParsed = remember(courses) {
         courses.map { it to ScheduleHelper.parse(it.timeSlot) }
@@ -140,7 +124,11 @@ fun WeeklyTimetableGrid(
                     .fillMaxWidth()
                     .horizontalScroll(horizontalScrollState)
             ) {
-                Column(modifier = Modifier.width(totalGridWidth)) {
+                Column(
+                    modifier = Modifier
+                        .width(totalGridWidth)
+                        .fillMaxHeight()
+                ) {
                     // Header Row: Days
                     Row(
                         modifier = Modifier
@@ -154,7 +142,7 @@ fun WeeklyTimetableGrid(
                             modifier = Modifier
                                 .width(timeColumnWidth)
                                 .fillMaxHeight()
-                                .border(androidx.compose.foundation.BorderStroke(0.5.dp, StitchOutline)),
+                                .border(BorderStroke(0.5.dp, StitchOutline)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -173,7 +161,7 @@ fun WeeklyTimetableGrid(
                                 modifier = Modifier
                                     .width(dayColumnWidth)
                                     .fillMaxHeight()
-                                    .border(androidx.compose.foundation.BorderStroke(0.5.dp, StitchOutline)),
+                                    .border(BorderStroke(0.5.dp, StitchOutline)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -192,10 +180,15 @@ fun WeeklyTimetableGrid(
                     // Vertically Scrollable Grid Body
                     Box(
                         modifier = Modifier
+                            .weight(1f)
                             .fillMaxWidth()
-                            .height(totalGridHeight)
                             .verticalScroll(verticalScrollState)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(totalGridHeight)
+                        ) {
                         // Background Hour Guidelines
                         Column(modifier = Modifier.fillMaxSize()) {
                             for (hour in startHour until endHour) {
@@ -315,6 +308,7 @@ fun WeeklyTimetableGrid(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

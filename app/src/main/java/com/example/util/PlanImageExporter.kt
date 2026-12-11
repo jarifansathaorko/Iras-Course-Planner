@@ -4,9 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.ContextCompat
@@ -16,6 +15,8 @@ import com.example.R
 import com.example.data.entity.CourseEntity
 import com.example.domain.Day
 import com.example.domain.ScheduleHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -35,6 +36,25 @@ object PlanImageExporter {
         0xFFC2410C.toInt(), // Orange
     )
 
+    suspend fun exportAndSharePlanAsync(
+        context: Context,
+        planNumber: Int,
+        planName: String,
+        courses: List<CourseEntity>
+    ) {
+        val file = withContext(Dispatchers.IO) {
+            val bitmap = renderPlanBitmap(context, planNumber, planName, courses)
+            try {
+                saveBitmapToCache(context, bitmap, planNumber)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        withContext(Dispatchers.Main) {
+            launchPlanShareIntent(context, file, planName, courses)
+        }
+    }
+
     fun exportAndSharePlan(
         context: Context,
         planNumber: Int,
@@ -42,8 +62,20 @@ object PlanImageExporter {
         courses: List<CourseEntity>
     ) {
         val bitmap = renderPlanBitmap(context, planNumber, planName, courses)
-        val file = saveBitmapToCache(context, bitmap, planNumber)
+        val file = try {
+            saveBitmapToCache(context, bitmap, planNumber)
+        } finally {
+            bitmap.recycle()
+        }
+        launchPlanShareIntent(context, file, planName, courses)
+    }
 
+    private fun launchPlanShareIntent(
+        context: Context,
+        file: File,
+        planName: String,
+        courses: List<CourseEntity>
+    ) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -66,6 +98,23 @@ object PlanImageExporter {
         context.startActivity(chooser)
     }
 
+    suspend fun exportAndShareCourseListAsync(
+        context: Context,
+        courses: List<CourseEntity>,
+        filterText: String
+    ) {
+        val file = withContext(Dispatchers.IO) {
+            val bitmap = renderCourseListBitmap(context, courses, filterText)
+            try {
+                saveCourseListBitmapToCache(context, bitmap)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        withContext(Dispatchers.Main) {
+            launchCourseListShareIntent(context, file, courses, filterText)
+        }
+    }
 
     fun exportAndShareCourseList(
         context: Context,
@@ -73,6 +122,15 @@ object PlanImageExporter {
         filterText: String
     ) {
         val bitmap = renderCourseListBitmap(context, courses, filterText)
+        val file = try {
+            saveCourseListBitmapToCache(context, bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+        launchCourseListShareIntent(context, file, courses, filterText)
+    }
+
+    private fun saveCourseListBitmapToCache(context: Context, bitmap: Bitmap): File {
         val cacheDir = File(context.cacheDir, "shared_images")
         if (!cacheDir.exists()) {
             cacheDir.mkdirs()
@@ -82,6 +140,15 @@ object PlanImageExporter {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             out.flush()
         }
+        return file
+    }
+
+    private fun launchCourseListShareIntent(
+        context: Context,
+        file: File,
+        courses: List<CourseEntity>,
+        filterText: String
+    ) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -399,6 +466,12 @@ object PlanImageExporter {
         val keyHours = (startHour..endHour).toList()
         paint.color = 0xFFE2E8F0.toInt()
         paint.strokeWidth = 2f
+        val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF64748B.toInt()
+            textSize = 24f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
+        }
 
         for (hour in keyHours) {
             val minuteVal = hour * 60
@@ -411,87 +484,81 @@ object PlanImageExporter {
             canvas.drawLine(matrixLeft + timeColWidth, yPos, matrixRight, yPos, paint)
 
             // Hour Label
-            val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFF64748B.toInt()
-                textSize = 24f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.RIGHT
-            }
             val amPm = if (hour >= 12) "PM" else "AM"
-            val h12 = if (hour > 12) hour - 12 else hour
+            val h12 = if (hour > 12) hour - 12 else if (hour == 0) 12 else hour
             canvas.drawText("%d:00 %s".format(h12, amPm), matrixLeft + timeColWidth - 14f, yPos + 8f, hourPaint)
         }
 
         // Draw Course Time Blocks
-        val blockPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val blockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 22f
+            textAlign = Paint.Align.CENTER
         }
+        val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            alpha = 50
+        }
+        val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 15f
+            textAlign = Paint.Align.CENTER
+        }
+        val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            textSize = 18f
+            textAlign = Paint.Align.CENTER
+            alpha = 230
+        }
+        val bandRadii = floatArrayOf(10f, 10f, 10f, 10f, 0f, 0f, 0f, 0f)
+        val bandPath = Path()
+        val blockRect = RectF()
+        val bandRect = RectF()
 
         for ((cIndex, course) in courses.withIndex()) {
             val parsed = ScheduleHelper.parse(course.timeSlot)
             if (parsed.days.isEmpty() || parsed.startMinutes >= parsed.endMinutes) continue
 
-            val color = COURSE_PALETTE[cIndex % COURSE_PALETTE.size]
-            blockPaint.color = color
-            blockPaint.style = Paint.Style.FILL
+            blockPaint.color = COURSE_PALETTE[cIndex % COURSE_PALETTE.size]
 
             val topFraction = (parsed.startMinutes - startDayMinutes).toFloat() / totalMinutesRange.toFloat()
             val bottomFraction = (parsed.endMinutes - startDayMinutes).toFloat() / totalMinutesRange.toFloat()
 
             val blockTop = gridContentTop + (topFraction * (matrixBottom - gridContentTop)).coerceAtLeast(0f)
             val blockBottom = gridContentTop + (bottomFraction * (matrixBottom - gridContentTop)).coerceAtMost(matrixBottom - gridContentTop)
+            val timeString = parsed.timeRange12Hr.replace(" AM", "").replace(" PM", "")
 
             for (day in parsed.days) {
                 val dayIdx = displayDays.indexOf(day)
                 if (dayIdx >= 0) {
                     val blockLeft = matrixLeft + timeColWidth + (dayIdx * dayColWidth) + 4f
                     val blockRight = blockLeft + dayColWidth - 8f
-                    val blockRect = RectF(blockLeft, blockTop, blockRight, blockBottom)
+                    blockRect.set(blockLeft, blockTop, blockRight, blockBottom)
 
                     canvas.drawRoundRect(blockRect, 10f, 10f, blockPaint)
 
                     // Time Band Background
-                    val bandRect = RectF(blockRect.left, blockRect.top, blockRect.right, blockRect.top + 34f)
-                    val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                    bandPaint.color = android.graphics.Color.BLACK
-                    bandPaint.alpha = 50
-                    val bandPath = android.graphics.Path().apply {
-                        addRoundRect(bandRect, floatArrayOf(10f, 10f, 10f, 10f, 0f, 0f, 0f, 0f), android.graphics.Path.Direction.CW)
-                    }
+                    bandRect.set(blockRect.left, blockRect.top, blockRect.right, blockRect.top + 34f)
+                    bandPath.reset()
+                    bandPath.addRoundRect(bandRect, bandRadii, Path.Direction.CW)
                     canvas.drawPath(bandPath, bandPaint)
 
                     // Draw Time Range
-                    val timePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                    timePaint.color = android.graphics.Color.WHITE
-                    timePaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    timePaint.textSize = 15f
-                    timePaint.textAlign = Paint.Align.CENTER
-                    val timeString = parsed.timeRange12Hr.replace(" AM", "").replace(" PM", "")
                     canvas.drawText(timeString, blockRect.centerX(), blockRect.top + 24f, timePaint)
 
-                    // Draw Course Code & Section inside block
-                    textPaint.textSize = 22f
-                    textPaint.textAlign = Paint.Align.CENTER
-                    
                     // Calculate center space below the time band
                     val contentTop = blockRect.top + 34f
                     val contentCenterY = contentTop + ((blockBottom - contentTop) / 2f)
-                    
-                    // Draw Course Code
+
+                    // Draw Course Code & Section
                     canvas.drawText(course.courseCode, blockRect.centerX(), contentCenterY - 4f, textPaint)
-                    
-                    // Draw Section
-                    val secPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                    secPaint.color = android.graphics.Color.WHITE
-                    secPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-                    secPaint.textSize = 18f
-                    secPaint.textAlign = Paint.Align.CENTER
-                    secPaint.alpha = 230
                     canvas.drawText("Sec ${course.section}", blockRect.centerX(), contentCenterY + 20f, secPaint)
-                    
-                    textPaint.textAlign = Paint.Align.LEFT
                 }
             }
         }

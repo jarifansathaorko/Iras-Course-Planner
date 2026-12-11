@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,9 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.People
@@ -59,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,22 +82,21 @@ import com.example.ui.theme.ConflictRedBg
 import com.example.ui.theme.ConflictRedBorder
 import com.example.ui.theme.StitchBackground
 import com.example.ui.theme.StitchOutline
-import com.example.ui.theme.StitchOutlineVariant
 import com.example.ui.theme.StitchPrimary
 import com.example.ui.theme.StitchPrimaryContainer
 import com.example.ui.theme.StitchSecondary
 import com.example.ui.theme.StitchSecondaryContainer
 import com.example.ui.theme.StitchSurfaceContainer
 import com.example.ui.theme.StitchSurfaceHigh
-import com.example.ui.theme.StitchSurfaceHighest
 import com.example.ui.theme.StitchSurfaceLow
 import com.example.ui.theme.StitchTertiary
 import com.example.ui.theme.StitchTextMuted
 import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.theme.StitchTextSecondary
-import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessGreenBg
 import com.example.ui.theme.SuccessGreenBorder
+import com.example.util.PlanImageExporter
+import kotlinx.coroutines.launch
 
 private val DEPARTMENTS = listOf(
     "ALL", "CSE", "MAT", "PHY", "ENG", "ECN", "CMN", "GSG", "HEA",
@@ -121,18 +120,27 @@ fun CourseCatalogScreen(
     onSelectCourse: (CourseEntity) -> Unit,
     onClearFilters: () -> Unit,
     onOpenAppUpdate: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sectionsForSelectedCode: List<CourseEntity> = courses
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var showCourseCodeMenu by remember { mutableStateOf(false) }
     var showSectionMenu by remember { mutableStateOf(false) }
     var showAdvancedPortalFilters by remember { mutableStateOf(false) }
 
-    val availableSectionsForDropdown = remember(selectedCourseCodeDropdown, courses) {
+    val selectedIds = remember(selectedCourses) {
+        selectedCourses.mapTo(HashSet(selectedCourses.size)) { it.id }
+    }
+    val totalSelectedCredits = remember(selectedCourses) {
+        selectedCourses.sumOf { it.credit }
+    }
+
+    val availableSectionsForDropdown = remember(selectedCourseCodeDropdown, sectionsForSelectedCode) {
         if (selectedCourseCodeDropdown.isNullOrBlank()) emptyList()
-        else courses.filter { it.courseCode.equals(selectedCourseCodeDropdown, ignoreCase = true) }
-            .map { it.section }
-            .distinct()
-            .sorted()
+        else sectionsForSelectedCode
+            .filter { it.courseCode.equals(selectedCourseCodeDropdown, ignoreCase = true) }
+            .distinctBy { it.section }
+            .sortedBy { it.section }
     }
 
     Column(
@@ -453,13 +461,12 @@ fun CourseCatalogScreen(
                                             showSectionMenu = false
                                         }
                                     )
-                                    availableSectionsForDropdown.forEach { sec ->
-                                        val secCourse = courses.find { it.courseCode.equals(selectedCourseCodeDropdown, ignoreCase = true) && it.section == sec }
-                                        val enrolledInfo = if (secCourse != null) " (${secCourse.enrolled}/${secCourse.capacity})" else ""
+                                    availableSectionsForDropdown.forEach { secCourse ->
+                                        val enrolledInfo = " (${secCourse.enrolled}/${secCourse.capacity})"
                                         DropdownMenuItem(
-                                            text = { Text("Section $sec$enrolledInfo", color = StitchTextPrimary) },
+                                            text = { Text("Section ${secCourse.section}$enrolledInfo", color = StitchTextPrimary) },
                                             onClick = {
-                                                onSectionDropdownSelect(sec)
+                                                onSectionDropdownSelect(secCourse.section)
                                                 showSectionMenu = false
                                             }
                                         )
@@ -506,11 +513,13 @@ fun CourseCatalogScreen(
                             } else {
                                 "Department: $selectedDept"
                             }
-                            com.example.util.PlanImageExporter.exportAndShareCourseList(
-                                context = context,
-                                courses = courses,
-                                filterText = filterDescription
-                            )
+                            coroutineScope.launch {
+                                PlanImageExporter.exportAndShareCourseListAsync(
+                                    context = context,
+                                    courses = courses,
+                                    filterText = filterDescription
+                                )
+                            }
                         },
                         modifier = Modifier
                             .padding(start = 6.dp)
@@ -535,7 +544,7 @@ fun CourseCatalogScreen(
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "${selectedCourses.size} Selected (${selectedCourses.sumOf { it.credit }} Cr)",
+                        text = "${selectedCourses.size} Selected ($totalSelectedCredits Cr)",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = StitchPrimary
                     )
@@ -595,8 +604,10 @@ fun CourseCatalogScreen(
                     items = courses,
                     key = { it.id }
                 ) { course ->
-                    val isSelected = selectedCourses.any { it.id == course.id }
-                    val conflict = if (isSelected) null else ScheduleHelper.findConflict(course, selectedCourses)
+                    val isSelected = course.id in selectedIds
+                    val conflict = remember(course.id, isSelected, selectedCourses) {
+                        if (isSelected) null else ScheduleHelper.findConflict(course, selectedCourses)
+                    }
                     val parsedTime = remember(course.timeSlot) { ScheduleHelper.parse(course.timeSlot) }
 
                     CourseCatalogCard(
@@ -628,15 +639,10 @@ fun CourseCatalogCard(
         else -> StitchOutline
     }
 
-    val cardBgColor = when {
-        isSelected -> StitchSurfaceContainer
-        else -> StitchSurfaceContainer
-    }
-
     Card(
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBgColor),
-        border = androidx.compose.foundation.BorderStroke(if (isSelected) 1.5.dp else 1.dp, cardBorderColor),
+        colors = CardDefaults.cardColors(containerColor = StitchSurfaceContainer),
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, cardBorderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()

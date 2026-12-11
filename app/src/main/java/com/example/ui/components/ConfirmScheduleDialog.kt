@@ -1,10 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +48,7 @@ import com.example.ui.theme.StitchPrimary
 import com.example.ui.theme.StitchPrimaryContainer
 import com.example.ui.theme.StitchSecondary
 import com.example.ui.theme.StitchSurfaceContainer
-import androidx.compose.ui.text.font.FontFamily
-import com.example.ui.theme.StitchSurfaceHigh
 import com.example.ui.theme.StitchSurfaceLow
-import com.example.ui.theme.StitchTertiary
 import com.example.ui.theme.StitchTextMuted
 import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.theme.StitchTextSecondary
@@ -71,13 +64,13 @@ fun ConfirmScheduleDialog(
     onDismiss: () -> Unit,
     onConfirm: (planNumber: Int, planName: String) -> Unit
 ) {
+    val planMetaByNumber = remember(allPlanMeta) { allPlanMeta.associateBy { it.planNumber } }
     var chosenPlanNumber by remember { mutableIntStateOf(1) }
-    var planName by remember(chosenPlanNumber) {
-        val existingMeta = allPlanMeta.find { it.planNumber == chosenPlanNumber }
-        mutableStateOf(existingMeta?.planName ?: "Plan $chosenPlanNumber")
+    var planName by remember(chosenPlanNumber, planMetaByNumber) {
+        mutableStateOf(planMetaByNumber[chosenPlanNumber]?.planName ?: "Plan $chosenPlanNumber")
     }
 
-    val totalCredits = selectedCourses.sumOf { it.credit }
+    val totalCredits = remember(selectedCourses) { selectedCourses.sumOf { it.credit } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -125,18 +118,20 @@ fun ConfirmScheduleDialog(
                     color = StitchTextSecondary
                 )
 
-                val planCounts = mapOf(1 to plan1Count, 2 to plan2Count, 3 to plan3Count, 4 to plan4Count)
+                val planCounts = remember(plan1Count, plan2Count, plan3Count, plan4Count) {
+                    intArrayOf(plan1Count, plan2Count, plan3Count, plan4Count)
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (p in 1..4) {
                         val isSelected = chosenPlanNumber == p
-                        val meta = allPlanMeta.find { it.planNumber == p }
-                        val count = planCounts[p] ?: 0
+                        val meta = planMetaByNumber[p]
+                        val count = planCounts[p - 1]
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (isSelected) StitchPrimaryContainer.copy(alpha = 0.15f) else StitchSurfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(
+                            border = BorderStroke(
                                 1.dp,
                                 if (isSelected) StitchPrimaryContainer else StitchOutline
                             ),

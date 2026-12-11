@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,12 +25,9 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -51,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,9 +83,10 @@ import com.example.ui.theme.StitchTertiary
 import com.example.ui.theme.StitchTextMuted
 import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.theme.StitchTextSecondary
-import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessGreenBg
 import com.example.ui.theme.SuccessGreenBorder
+import com.example.util.PlanImageExporter
+import kotlinx.coroutines.launch
 
 @Composable
 fun SelectedCoursesScreen(
@@ -101,6 +99,7 @@ fun SelectedCoursesScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var viewModeTab by remember { mutableIntStateOf(0) } // 0: List View, 1: Timetable View
     val totalCredits = remember(selectedCourses) { selectedCourses.sumOf { it.credit } }
 
@@ -200,12 +199,14 @@ fun SelectedCoursesScreen(
                         if (selectedCourses.isNotEmpty()) {
                             IconButton(
                                 onClick = {
-                                    com.example.util.PlanImageExporter.exportAndSharePlan(
-                                        context = context,
-                                        planNumber = 0,
-                                        planName = "Current Schedule",
-                                        courses = selectedCourses
-                                    )
+                                    coroutineScope.launch {
+                                        PlanImageExporter.exportAndSharePlanAsync(
+                                            context = context,
+                                            planNumber = 0,
+                                            planName = "Current Schedule",
+                                            courses = selectedCourses
+                                        )
+                                    }
                                 },
                                 modifier = Modifier
                                     .size(36.dp)
@@ -295,7 +296,7 @@ fun SelectedCoursesScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "${conflicts.size} Conflict",
+                                            text = "${conflicts.size} ${if (conflicts.size == 1) "Conflict" else "Conflicts"}",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 11.sp

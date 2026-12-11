@@ -24,29 +24,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,7 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -112,16 +102,20 @@ fun SavedPlansScreen(
         else -> emptyList()
     }
 
-    val currentMeta = allPlanMeta.find { it.planNumber == activePlanNumber }
+    val currentMeta = remember(allPlanMeta, activePlanNumber) {
+        allPlanMeta.find { it.planNumber == activePlanNumber }
+    }
     val planName = currentMeta?.planName ?: "Plan $activePlanNumber"
-    val totalCredits = currentPlanCourses.sumOf { it.credit }
+    val totalCredits = remember(currentPlanCourses) { currentPlanCourses.sumOf { it.credit } }
 
-    val planCounts = listOf(
-        plan1Courses.size,
-        plan2Courses.size,
-        plan3Courses.size,
-        plan4Courses.size
-    )
+    val planCounts = remember(plan1Courses.size, plan2Courses.size, plan3Courses.size, plan4Courses.size) {
+        intArrayOf(
+            plan1Courses.size,
+            plan2Courses.size,
+            plan3Courses.size,
+            plan4Courses.size
+        )
+    }
 
     val outlineColor = StitchOutline
 

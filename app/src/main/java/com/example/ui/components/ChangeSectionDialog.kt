@@ -1,7 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -31,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,8 +47,6 @@ import com.example.ui.theme.ConflictRedBorder
 import com.example.ui.theme.StitchOutline
 import com.example.ui.theme.StitchPrimary
 import com.example.ui.theme.StitchPrimaryContainer
-import com.example.ui.theme.StitchSecondary
-import com.example.ui.theme.StitchSecondaryContainer
 import com.example.ui.theme.StitchSurfaceContainer
 import com.example.ui.theme.StitchSurfaceHigh
 import com.example.ui.theme.StitchSurfaceLow
@@ -57,9 +54,6 @@ import com.example.ui.theme.StitchTertiary
 import com.example.ui.theme.StitchTextMuted
 import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.theme.StitchTextSecondary
-import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.SuccessGreenBg
-import com.example.ui.theme.SuccessGreenBorder
 
 @Composable
 fun ChangeSectionDialog(
@@ -69,7 +63,9 @@ fun ChangeSectionDialog(
     onDismiss: () -> Unit,
     onSelectNewSection: (CourseEntity) -> Unit
 ) {
-    val remainingSelection = selectedCourses.filter { it.id != currentCourse.id }
+    val remainingSelection = remember(selectedCourses, currentCourse.id) {
+        selectedCourses.filter { it.id != currentCourse.id }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -124,8 +120,12 @@ fun ChangeSectionDialog(
                     items(allCoursesOfCode, key = { it.id }) { sectionCandidate ->
                         val isCurrent = sectionCandidate.id == currentCourse.id
                         val isFull = sectionCandidate.capacity > 0 && sectionCandidate.enrolled >= sectionCandidate.capacity
-                        val conflict = if (isCurrent) null else ScheduleHelper.findConflict(sectionCandidate, remainingSelection)
-                        val parsed = ScheduleHelper.parse(sectionCandidate.timeSlot)
+                        val conflict = remember(sectionCandidate.id, isCurrent, remainingSelection) {
+                            if (isCurrent) null else ScheduleHelper.findConflict(sectionCandidate, remainingSelection)
+                        }
+                        val parsed = remember(sectionCandidate.timeSlot) {
+                            ScheduleHelper.parse(sectionCandidate.timeSlot)
+                        }
 
                         val backgroundColor = when {
                             isCurrent -> StitchPrimaryContainer.copy(alpha = 0.15f)
@@ -144,7 +144,7 @@ fun ChangeSectionDialog(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = backgroundColor,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+                            border = BorderStroke(1.dp, borderColor),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("section_candidate_${sectionCandidate.section}")

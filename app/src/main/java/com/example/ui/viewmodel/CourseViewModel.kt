@@ -52,6 +52,7 @@ class CourseViewModel(application: Application) : AndroidViewModel(application) 
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
     private var _pendingUpdateCsvUrl: String? = null
+    private var _pendingUpdateVersion: Int = 0
 
     // GitHub Manual App Update States
     private val _showGitHubUpdateDialog = MutableStateFlow(false)
@@ -123,6 +124,7 @@ class CourseViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun downloadAndInstallUpdate(release: GitHubRelease) {
+        if (_githubDownloadState.value is DownloadState.Downloading) return
         val apkUrl = release.apkDownloadUrl ?: return
         val apkName = release.apkFileName ?: "CoursePlanner-${release.tagName}.apk"
 
@@ -228,9 +230,11 @@ class CourseViewModel(application: Application) : AndroidViewModel(application) 
                     repository.updateEntireCatalog(newCourses)
                     
                     val prefs = getApplication<Application>().getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
-                    prefs.edit().putInt("local_csv_version", cloudVersion).apply()
-                    
-                    _uiEvents.emit(UiMessage.Success("Course catalog updated automatically (v$cloudVersion)"))
+                    if (cloudVersion > 0) {
+                        prefs.edit { putInt("local_csv_version", cloudVersion) }
+                    }
+                    val versionSuffix = if (cloudVersion > 0) " (v$cloudVersion)" else ""
+                    _uiEvents.emit(UiMessage.Success("Course catalog updated automatically$versionSuffix"))
                 }
             } catch (e: Exception) {
                 // Fails gracefully without interrupting the user
@@ -248,7 +252,7 @@ class CourseViewModel(application: Application) : AndroidViewModel(application) 
     fun confirmUpdate() {
         val url = _pendingUpdateCsvUrl ?: return
         _showUpdateDialog.value = false
-        triggerAutomaticDatabaseUpdate(0, url)
+        triggerAutomaticDatabaseUpdate(_pendingUpdateVersion, url)
     }
 
     // --- Search & Filter States for Tab 1 ---
@@ -297,39 +301,24 @@ class CourseViewModel(application: Application) : AndroidViewModel(application) 
     val allPlanMeta: StateFlow<List<PlanMetaEntity>> = repository.allPlanMeta
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _plan1Courses = MutableStateFlow<List<CourseEntity>>(emptyList())
-    val plan1Courses: StateFlow<List<CourseEntity>> = _plan1Courses.asStateFlow()
+    val plan1Courses: StateFlow<List<CourseEntity>> = repository.getPlanCourses(1)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _plan2Courses = MutableStateFlow<List<CourseEntity>>(emptyList())
-    val plan2Courses: StateFlow<List<CourseEntity>> = _plan2Courses.asStateFlow()
+    val plan2Courses: StateFlow<List<CourseEntity>> = repository.getPlanCourses(2)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _plan3Courses = MutableStateFlow<List<CourseEntity>>(emptyList())
-    val plan3Courses: StateFlow<List<CourseEntity>> = _plan3Courses.asStateFlow()
+    val plan3Courses: StateFlow<List<CourseEntity>> = repository.getPlanCourses(3)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _plan4Courses = MutableStateFlow<List<CourseEntity>>(emptyList())
-    val plan4Courses: StateFlow<List<CourseEntity>> = _plan4Courses.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            repository.getPlanCourses(1).collect { _plan1Courses.value = it }
-        }
-        viewModelScope.launch {
-            repository.getPlanCourses(2).collect { _plan2Courses.value = it }
-        }
-        viewModelScope.launch {
-            repository.getPlanCourses(3).collect { _plan3Courses.value = it }
-        }
-        viewModelScope.launch {
-            repository.getPlanCourses(4).collect { _plan4Courses.value = it }
-        }
-    }
+    val plan4Courses: StateFlow<List<CourseEntity>> = repository.getPlanCourses(4)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun getCoursesForPlan(planNumber: Int): List<CourseEntity> {
         return when (planNumber) {
-            1 -> _plan1Courses.value
-            2 -> _plan2Courses.value
-            3 -> _plan3Courses.value
-            4 -> _plan4Courses.value
+            1 -> plan1Courses.value
+            2 -> plan2Courses.value
+            3 -> plan3Courses.value
+            4 -> plan4Courses.value
             else -> emptyList()
         }
     }
@@ -524,21 +513,20 @@ class CourseViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun sharePlanSchedule(context: android.content.Context, planNumber: Int) {
-        val courses = getCoursesForPlan(planNumber)
-        val meta = allPlanMeta.value.find { it.planNumber == planNumber }
-        val planName = meta?.planName ?: "Plan $planNumber"
+        viewModelScope.launch {
+            val cachedCourses = getCoursesForPlan(planNumber)
+            val courses = if (cachedCourses.isNotEmpty()) cachedCourses else repository.getPlanCoursesSync(planNumber)
+            val meta = allPlanMeta.value.find { it.planNumber == planNumber }
+            val planName = meta?.planName ?: "Plan $planNumber"
 
-        if (courses.isEmpty()) {
-            viewModelScope.launch {
+            if (courses.isEmpty()) {
                 _uiEvents.emit(UiMessage.Info("Plan $planNumber has no courses to share yet."))
+                return@launch
             }
-            return
-        }
 
-        try {
-            PlanImageExporter.exportAndSharePlan(context, planNumber, planName, courses)
-        } catch (e: Exception) {
-            viewModelScope.launch {
+            try {
+                PlanImageExporter.exportAndSharePlanAsync(context, planNumber, planName, courses)
+            } catch (e: Exception) {
                 _uiEvents.emit(UiMessage.Error("Failed to share image: ${e.localizedMessage}"))
             }
         }

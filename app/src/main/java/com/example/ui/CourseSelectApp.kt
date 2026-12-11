@@ -1,14 +1,13 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -16,7 +15,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -26,7 +24,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.BuildConfig
 import com.example.domain.ConflictResult
@@ -57,7 +55,6 @@ import com.example.ui.theme.StitchPrimaryContainer
 import com.example.ui.theme.StitchSurfaceLow
 import com.example.ui.theme.StitchTertiary
 import com.example.ui.theme.StitchTextMuted
-import com.example.ui.theme.StitchTextPrimary
 import com.example.ui.viewmodel.CourseViewModel
 import com.example.ui.viewmodel.UiMessage
 import kotlinx.coroutines.flow.collectLatest
@@ -69,31 +66,40 @@ fun CourseSelectApp(
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Browse, 1: Schedule, 2: Plans
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Collect states from ViewModel
-    val allCourses by viewModel.allCourses.collectAsState()
-    val filteredCourses by viewModel.filteredCourses.collectAsState()
-    val allCourseCodes by viewModel.allCourseCodes.collectAsState()
-    val selectedCourses by viewModel.selectedCourses.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val selectedDept by viewModel.selectedDeptFilter.collectAsState()
-    val selectedCourseCodeDropdown by viewModel.selectedCourseCodeDropdown.collectAsState()
-    val selectedSectionDropdown by viewModel.selectedSectionDropdown.collectAsState()
+    BackHandler(enabled = selectedTab != 0) {
+        selectedTab = 0
+    }
 
-    val pendingConflict by viewModel.pendingConflict.collectAsState()
-    val courseToChange by viewModel.courseToChange.collectAsState()
-    val showSavePlanDialog by viewModel.showSavePlanDialog.collectAsState()
-    val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
-    val showGitHubUpdateDialog by viewModel.showGitHubUpdateDialog.collectAsState()
-    val githubRepoName by viewModel.githubRepoName.collectAsState()
-    val githubCheckState by viewModel.githubCheckState.collectAsState()
-    val githubDownloadState by viewModel.githubDownloadState.collectAsState()
+    // Collect lifecycle-aware states from ViewModel
+    val allCourses by viewModel.allCourses.collectAsStateWithLifecycle()
+    val filteredCourses by viewModel.filteredCourses.collectAsStateWithLifecycle()
+    val allCourseCodes by viewModel.allCourseCodes.collectAsStateWithLifecycle()
+    val selectedCourses by viewModel.selectedCourses.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedDept by viewModel.selectedDeptFilter.collectAsStateWithLifecycle()
+    val selectedCourseCodeDropdown by viewModel.selectedCourseCodeDropdown.collectAsStateWithLifecycle()
+    val selectedSectionDropdown by viewModel.selectedSectionDropdown.collectAsStateWithLifecycle()
 
-    val activePlanTab by viewModel.activePlanTab.collectAsState()
-    val allPlanMeta by viewModel.allPlanMeta.collectAsState()
-    val plan1Courses by viewModel.plan1Courses.collectAsState()
-    val plan2Courses by viewModel.plan2Courses.collectAsState()
-    val plan3Courses by viewModel.plan3Courses.collectAsState()
-    val plan4Courses by viewModel.plan4Courses.collectAsState()
+    val pendingConflict by viewModel.pendingConflict.collectAsStateWithLifecycle()
+    val courseToChange by viewModel.courseToChange.collectAsStateWithLifecycle()
+    val showSavePlanDialog by viewModel.showSavePlanDialog.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val showGitHubUpdateDialog by viewModel.showGitHubUpdateDialog.collectAsStateWithLifecycle()
+    val githubRepoName by viewModel.githubRepoName.collectAsStateWithLifecycle()
+    val githubCheckState by viewModel.githubCheckState.collectAsStateWithLifecycle()
+    val githubDownloadState by viewModel.githubDownloadState.collectAsStateWithLifecycle()
+
+    val activePlanTab by viewModel.activePlanTab.collectAsStateWithLifecycle()
+    val allPlanMeta by viewModel.allPlanMeta.collectAsStateWithLifecycle()
+    val plan1Courses by viewModel.plan1Courses.collectAsStateWithLifecycle()
+    val plan2Courses by viewModel.plan2Courses.collectAsStateWithLifecycle()
+    val plan3Courses by viewModel.plan3Courses.collectAsStateWithLifecycle()
+    val plan4Courses by viewModel.plan4Courses.collectAsStateWithLifecycle()
+
+    val sectionsForSelectedCode = remember(selectedCourseCodeDropdown, allCourses) {
+        if (selectedCourseCodeDropdown.isNullOrBlank()) emptyList()
+        else allCourses.filter { it.courseCode.equals(selectedCourseCodeDropdown, ignoreCase = true) }
+    }
 
     // Listen to ViewModel events (Snackbars)
     LaunchedEffect(Unit) {
@@ -259,7 +265,8 @@ fun CourseSelectApp(
                         onSectionDropdownSelect = viewModel::onSelectSectionDropdown,
                         onSelectCourse = viewModel::selectCourse,
                         onClearFilters = viewModel::clearSearchAndFilters,
-                        onOpenAppUpdate = viewModel::openGitHubUpdateDialog
+                        onOpenAppUpdate = viewModel::openGitHubUpdateDialog,
+                        sectionsForSelectedCode = sectionsForSelectedCode
                     )
                 }
                 1 -> {
@@ -311,8 +318,10 @@ fun CourseSelectApp(
 
         // Change Section Dialog (from Tab 2)
         courseToChange?.let { course ->
-            val allSectionsOfThisCode = allCourses.filter {
-                it.courseCode.equals(course.courseCode, ignoreCase = true)
+            val allSectionsOfThisCode = remember(course.courseCode, allCourses) {
+                allCourses.filter {
+                    it.courseCode.equals(course.courseCode, ignoreCase = true)
+                }
             }
             ChangeSectionDialog(
                 currentCourse = course,

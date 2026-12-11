@@ -1,6 +1,5 @@
 package com.example.data
 
-import android.content.Context
 import com.example.data.entity.CourseEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,6 +10,9 @@ import java.net.URL
 import kotlin.math.absoluteValue
 
 object UpdateManager {
+
+    private val COMMA_CSV_REGEX = Regex(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")
+    private val TAB_CSV_REGEX = Regex("\t(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")
     
     // Simulate checking for a version
     suspend fun checkForUpdate(currentVersion: Int): Int {
@@ -61,54 +63,54 @@ object UpdateManager {
                 return@withContext emptyList()
             }
 
-            val reader = BufferedReader(InputStreamReader(finalConn.inputStream, Charsets.UTF_8))
-            var isFirstLine = true
+            BufferedReader(InputStreamReader(finalConn.inputStream, Charsets.UTF_8)).use { reader ->
+                var isFirstLine = true
 
-            reader.forEachLine { rawLine ->
-                val line = rawLine.removePrefix("\uFEFF").trim()
-                if (line.isBlank()) return@forEachLine
+                reader.forEachLine { rawLine ->
+                    val line = rawLine.removePrefix("\uFEFF").trim()
+                    if (line.isBlank()) return@forEachLine
 
-                val delimiter = if (line.contains('\t')) "\t" else ","
-                val tokens = line.split("$delimiter(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)".toRegex())
-                    .map { it.removeSurrounding("\"").trim() }
+                    val splitRegex = if (line.contains('\t')) TAB_CSV_REGEX else COMMA_CSV_REGEX
+                    val tokens = line.split(splitRegex)
+                        .map { it.removeSurrounding("\"").trim() }
 
-                if (tokens.isEmpty()) return@forEachLine
+                    if (tokens.isEmpty()) return@forEachLine
 
-                val firstCol = tokens[0]
-                if (isFirstLine || firstCol.equals("Course", ignoreCase = true) || firstCol.equals("Course Code", ignoreCase = true)) {
-                    isFirstLine = false
-                    return@forEachLine
-                }
+                    val firstCol = tokens[0]
+                    if (isFirstLine || firstCol.equals("Course", ignoreCase = true) || firstCol.equals("Course Code", ignoreCase = true)) {
+                        isFirstLine = false
+                        return@forEachLine
+                    }
 
-                if (tokens.size >= 4 && firstCol.isNotBlank()) {
-                    val courseCode = firstCol
-                    val title = tokens.getOrElse(1) { courseCode }.ifBlank { courseCode }
-                    val section = tokens.getOrElse(2) { "1" }.toIntOrNull() ?: 1
-                    val timeSlot = tokens.getOrElse(3) { "" }.trim()
-                    val enrolled = tokens.getOrElse(4) { "0" }.toIntOrNull() ?: 0
-                    val capacity = tokens.getOrElse(5) { "0" }.toIntOrNull() ?: 0
-                    val credit = tokens.getOrElse(6) { "3" }.toIntOrNull() ?: 3
-                    val faculty = tokens.getOrElse(7) { "TBA" }.ifBlank { "TBA" }
+                    if (tokens.size >= 4 && firstCol.isNotBlank()) {
+                        val courseCode = firstCol
+                        val title = tokens.getOrElse(1) { courseCode }.ifBlank { courseCode }
+                        val section = tokens.getOrElse(2) { "1" }.toIntOrNull() ?: 1
+                        val timeSlot = tokens.getOrElse(3) { "" }.trim()
+                        val enrolled = tokens.getOrElse(4) { "0" }.toIntOrNull() ?: 0
+                        val capacity = tokens.getOrElse(5) { "0" }.toIntOrNull() ?: 0
+                        val credit = tokens.getOrElse(6) { "3" }.toIntOrNull() ?: 3
+                        val faculty = tokens.getOrElse(7) { "TBA" }.ifBlank { "TBA" }
 
-                    if (timeSlot.isNotBlank()) {
-                        val id = "$courseCode-$section".hashCode().absoluteValue
-                        courses.add(
-                            CourseEntity(
-                                id = id,
-                                courseCode = courseCode,
-                                title = title,
-                                section = section,
-                                timeSlot = timeSlot,
-                                enrolled = enrolled,
-                                capacity = capacity,
-                                credit = credit,
-                                faculty = faculty
+                        if (timeSlot.isNotBlank()) {
+                            val id = "$courseCode-$section".hashCode().absoluteValue
+                            courses.add(
+                                CourseEntity(
+                                    id = id,
+                                    courseCode = courseCode,
+                                    title = title,
+                                    section = section,
+                                    timeSlot = timeSlot,
+                                    enrolled = enrolled,
+                                    capacity = capacity,
+                                    credit = credit,
+                                    faculty = faculty
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
-            reader.close()
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
